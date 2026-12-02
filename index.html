@@ -4430,6 +4430,34 @@ function addCartaoCard(name = '', id = null) {
       <span class="cartao-card-subtotal" id="cartao-subtotal-${id}">R$ 0,00</span>
       <button class="btn-del" onclick="deleteCartaoCard('${id}')" title="Remover cartão">×</button>
     </div>
+    <div class="cliente-gerar-row cartao-compra-form">
+      <label>Descrição da compra
+        <input type="text" class="cc-desc" placeholder="Ex: Notebook" style="width:170px">
+      </label>
+      <label>Tipo
+        <select class="cc-tipo" onchange="onCompraTipo('${id}')">
+          <option value="vista">À vista</option>
+          <option value="parcelada">Parcelada</option>
+        </select>
+      </label>
+      <label><span class="cc-valor-rotulo">Valor</span>
+        <input type="number" class="cc-valor" min="0" step="0.01" placeholder="0,00" oninput="onCompraTipo('${id}')">
+      </label>
+      <label class="cc-parc-campo" style="display:none">Qtd parcelas
+        <input type="number" class="cc-qtd" min="2" step="1" value="2" oninput="onCompraTipo('${id}')">
+      </label>
+      <label class="cc-parc-campo" style="display:none">Já pagas
+        <input type="number" class="cc-ja-pagas" min="0" step="1" value="0">
+      </label>
+      <label><span class="cc-mes-rotulo">Mês da fatura</span>
+        <input type="month" class="cc-mes">
+      </label>
+      <label>Dia venc.
+        <input type="number" class="cc-dia" min="1" max="31" placeholder="dia" style="width:70px">
+      </label>
+      <button class="btn-gerar" type="button" onclick="lancarCompraCartao('${id}')">Lançar compra</button>
+      <span class="cc-previa" style="font-size:12px;color:var(--text-muted);flex-basis:100%"></span>
+    </div>
     <div class="table-wrapper">
       <table>
         <thead>
@@ -4452,6 +4480,59 @@ function addCartaoCard(name = '', id = null) {
   `;
   container.appendChild(card);
   return id;
+}
+
+// ---- Compras no cartão: à vista ou parceladas ----
+// Cada parcela vira uma linha comum da fatura ("Notebook 3/10") no mês certo.
+// Como as linhas são salvas junto com o cartão, as parcelas ficam memorizadas
+// e aparecem nos meses seguintes; basta marcar "Pago" quando a fatura for paga.
+function onCompraTipo(id) {
+  const card = document.getElementById('cartao-card-' + id);
+  if (!card) return;
+  const parc = card.querySelector('.cc-tipo').value === 'parcelada';
+  card.querySelectorAll('.cc-parc-campo').forEach(el => el.style.display = parc ? '' : 'none');
+  card.querySelector('.cc-valor-rotulo').textContent = parc ? 'Valor total da compra' : 'Valor';
+  card.querySelector('.cc-mes-rotulo').textContent = parc ? 'Mês da 1ª parcela' : 'Mês da fatura';
+  const previa = card.querySelector('.cc-previa');
+  const valor = parseFloat(card.querySelector('.cc-valor').value) || 0;
+  const qtd = parseInt(card.querySelector('.cc-qtd').value, 10) || 0;
+  previa.textContent = parc && valor > 0 && qtd >= 2 ? `${qtd}x de ${formatBRL(Math.floor(valor * 100 / qtd) / 100)}` : '';
+}
+
+function lancarCompraCartao(id) {
+  const card = document.getElementById('cartao-card-' + id);
+  if (!card) return;
+  const desc = card.querySelector('.cc-desc').value.trim();
+  const parc = card.querySelector('.cc-tipo').value === 'parcelada';
+  const total = parseFloat(card.querySelector('.cc-valor').value) || 0;
+  const mesIni = card.querySelector('.cc-mes').value || getActiveMonthKey();
+  const dia = card.querySelector('.cc-dia').value || '';
+  if (!desc || total <= 0) { alert('Preencha a descrição e o valor da compra.'); return; }
+  const tipo = 'cartao-' + id;
+  if (!parc) {
+    createRow(tipo, desc, total, dia, false, '', false, mesIni);
+  } else {
+    const qtd = parseInt(card.querySelector('.cc-qtd').value, 10) || 0;
+    const jaPagas = Math.min(parseInt(card.querySelector('.cc-ja-pagas').value, 10) || 0, qtd);
+    if (qtd < 2) { alert('Informe pelo menos 2 parcelas.'); return; }
+    const base = Math.floor(total * 100 / qtd) / 100;
+    const [y, m] = mesIni.split('-').map(Number);
+    for (let i = 0; i < qtd; i++) {
+      // A última parcela absorve os centavos que sobram da divisão.
+      const valor = i === qtd - 1 ? Math.round((total - base * (qtd - 1)) * 100) / 100 : base;
+      const dt = new Date(y, m - 1 + i, 1);
+      const mes = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0');
+      const pago = i < jaPagas;
+      let dataPgto = '';
+      if (pago && dia) dataPgto = mes + '-' + String(Math.min(parseInt(dia, 10), new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate())).padStart(2, '0');
+      createRow(tipo, `${desc} ${i + 1}/${qtd}`, valor, dia, pago, dataPgto, false, mes);
+    }
+  }
+  card.querySelector('.cc-desc').value = '';
+  card.querySelector('.cc-valor').value = '';
+  card.querySelector('.cc-ja-pagas').value = 0;
+  card.querySelector('.cc-previa').textContent = '';
+  recalculate();
 }
 
 // ---- Detalhamento de Fatura (só análise interna; não alimenta nenhum total) ----
