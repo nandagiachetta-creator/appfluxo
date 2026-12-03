@@ -6429,14 +6429,23 @@ function createClienteBloco(kind, cliente = '', valorSessao = 0, id = null, expa
         <button class="btn-del" onclick="deleteClienteBloco('${id}')" title="Remover">×</button>
       </div>
       <div class="cliente-gerar-row">
-        <label>Valor/sessão
+        ${kind === 'pacote' ? `<label>Forma de pagamento
+          <select class="cliente-forma" onchange="onClienteForma('${id}')">
+            <option value="sessao" selected>Por sessão</option>
+            <option value="vista">À vista (pacote inteiro)</option>
+          </select>
+        </label>` : ''}
+        <label><span class="cliente-valor-rotulo">Valor/sessão</span>
           <input type="number" class="cliente-valor-sessao" min="0" step="0.01" value="${valorSessao}">
         </label>
         <label>Qtd sessões
           <input type="number" class="cliente-qtd" min="1" step="1" value="1">
         </label>
-        <label>Já pagas
+        <label class="cliente-ja-pagas-campo">Já pagas
           <input type="number" class="cliente-ja-pagas" min="0" step="1" value="0">
+        </label>
+        <label class="cliente-vista-pago-campo" style="display:none">Pacote já pago?
+          <select class="cliente-vista-pago"><option value="nao">Não</option><option value="sim">Sim</option></select>
         </label>
         <label>1ª sessão
           <input type="date" class="cliente-data-inicial">
@@ -6834,6 +6843,15 @@ function addSessaoManual(blocoId) {
   recalculateClientes();
 }
 
+function onClienteForma(id) {
+  const block = document.getElementById('cliente-bloco-' + id);
+  if (!block) return;
+  const vista = block.querySelector('.cliente-forma').value === 'vista';
+  block.querySelector('.cliente-valor-rotulo').textContent = vista ? 'Valor do pacote (total)' : 'Valor/sessão';
+  block.querySelector('.cliente-ja-pagas-campo').style.display = vista ? 'none' : '';
+  block.querySelector('.cliente-vista-pago-campo').style.display = vista ? '' : 'none';
+}
+
 function gerarSessoesCliente(blocoId) {
   const block = document.getElementById('cliente-bloco-' + blocoId);
   if (!block) return;
@@ -6850,10 +6868,17 @@ function gerarSessoesCliente(blocoId) {
   }
   if (!confirm(`Gerar ${qtd} sessões (a cada ${intervalo} dias) a partir de ${dataInicial.split('-').reverse().join('/')}, sempre às ${horaInicial}?\n\nAs sessões já existentes desse cliente não são apagadas.`)) return;
 
+  const vista = block.querySelector('.cliente-forma')?.value === 'vista';
+  const vistaPago = vista && block.querySelector('.cliente-vista-pago')?.value === 'sim';
   const [y, m, d] = dataInicial.split('-').map(Number);
   for (let i = 0; i < qtd; i++) {
     const dt = new Date(y, m - 1, d + (i * intervalo));
     const dataStr = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+    if (vista) {
+      // Pagamento único: o valor do pacote fica na 1ª sessão; as demais já estão cobertas (R$ 0).
+      createSessaoRow(blocoId, dataStr, horaInicial, i === 0 ? valorSessao : 0, vistaPago, false, vistaPago ? todayISO() : '');
+      continue;
+    }
     // Sessão já paga entra com a data de hoje (dia do cadastro) como data de pagamento.
     createSessaoRow(blocoId, dataStr, horaInicial, valorSessao, i < jaPagas, false, i < jaPagas ? todayISO() : '');
   }
