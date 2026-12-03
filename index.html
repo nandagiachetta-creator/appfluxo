@@ -6854,7 +6854,8 @@ function gerarSessoesCliente(blocoId) {
   for (let i = 0; i < qtd; i++) {
     const dt = new Date(y, m - 1, d + (i * intervalo));
     const dataStr = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-    createSessaoRow(blocoId, dataStr, horaInicial, valorSessao, i < jaPagas);
+    // Sessão já paga entra com a data de hoje (dia do cadastro) como data de pagamento.
+    createSessaoRow(blocoId, dataStr, horaInicial, valorSessao, i < jaPagas, false, i < jaPagas ? todayISO() : '');
   }
   recalculateClientes();
   recalcAgenda();
